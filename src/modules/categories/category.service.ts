@@ -37,7 +37,9 @@ export const getCategoryById = async (
     ? { _id: categoryId }
     : { _id: categoryId, isActive: true };
 
-  const category = await Category.findOne(filter).lean();
+  const category = await Category.findOne(filter)
+    .select("_id name description unitPrice imageUrl examples isActive")
+    .lean();
 
   if (!category) {
     throw new ApiError(404, "Waste category not found.");
@@ -59,9 +61,18 @@ export const getAllCategories = async (query: Record<string, unknown> = {}) => {
 
   const { page, limit, skip } = parsePagination(query, 20, 100);
 
+  const sortOrder =
+    query.sort === "oldest"
+      ? { createdAt: 1 as const, _id: 1 as const }
+      : query.sort === "name-asc"
+        ? { name: 1 as const, _id: 1 as const }
+        : query.sort === "name-desc"
+          ? { name: -1 as const, _id: 1 as const }
+          : { createdAt: -1 as const, _id: -1 as const };
+
   const [categories, total, usageAgg] = await Promise.all([
     Category.find(filter)
-      .sort({ createdAt: -1 })
+      .sort(sortOrder)
       .skip(skip)
       .limit(limit)
       .lean(),

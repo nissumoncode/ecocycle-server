@@ -19,13 +19,12 @@ export const getActiveCategoriesController = asyncHandler(
     const search =
       typeof req.query.search === "string" ? req.query.search : undefined;
     const categories = await getActiveCategories(search);
-
     res.status(200).json({
       success: true,
-      message: "Active waste categories retrieved successfully.",
+      message: "All waste categories retrieved successfully.",
       data: categories,
     });
-  }
+  },
 );
 
 export const getCategoryByIdController = asyncHandler(
@@ -43,22 +42,19 @@ export const getCategoryByIdController = asyncHandler(
       message: "Waste category retrieved successfully.",
       data: category,
     });
-  }
+  },
 );
 
 export const getAllCategoriesController = asyncHandler(
   async (req: Request, res: Response) => {
-    const result = await getAllCategories(
-      req.query as Record<string, unknown>
-    );
+    const result = await getAllCategories(req.query as Record<string, unknown>);
 
     res.status(200).json({
       success: true,
       message: "All waste categories retrieved successfully.",
-      data: result.items,
-      pagination: result.pagination,
+      data: result,
     });
-  }
+  },
 );
 
 export const createCategoryController = asyncHandler(
@@ -87,7 +83,7 @@ export const createCategoryController = asyncHandler(
       uploaded = await uploadImageBuffer(
         req.file,
         "ecocycle/categories",
-        "Unable to upload category image. Please try again."
+        "Unable to upload category image. Please try again.",
       );
       input.imageUrl = uploaded.url;
       input.imagePublicId = uploaded.publicId;
@@ -107,7 +103,7 @@ export const createCategoryController = asyncHandler(
       }
       throw error;
     }
-  }
+  },
 );
 
 export const updateCategoryController = asyncHandler(
@@ -141,7 +137,7 @@ export const updateCategoryController = asyncHandler(
       uploaded = await uploadImageBuffer(
         req.file,
         "ecocycle/categories",
-        "Unable to upload category image. Please try again."
+        "Unable to upload category image. Please try again.",
       );
       input.imageUrl = uploaded.url;
       input.imagePublicId = uploaded.publicId;
@@ -161,7 +157,7 @@ export const updateCategoryController = asyncHandler(
       }
       throw error;
     }
-  }
+  },
 );
 
 export const deleteCategoryController = asyncHandler(
@@ -179,5 +175,5 @@ export const deleteCategoryController = asyncHandler(
       message: "Waste category deleted successfully.",
       data: result,
     });
-  }
+  },
 );
