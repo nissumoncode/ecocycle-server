@@ -5,6 +5,13 @@ import { ApiError } from "../../utils/ApiError.js";
 import { REQUEST_STATUS, PAYMENT_STATUS } from "../../constants/index.js";
 import { stripe } from "../../config/stripe.js";
 import { env } from "../../config/env.js";
+import {
+  buildPaginationMeta,
+  parsePagination,
+} from "../../utils/pagination.js";
+
+const escapeRegex = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export const getCustomerPayments = async (
   customerId: string,
@@ -34,6 +41,79 @@ export const getCustomerPaymentById = async (
     _id: paymentId,
     customerId,
   }).lean();
+
+  if (!payment) {
+    throw new ApiError(404, "Payment record not found.");
+  }
+
+  return payment;
+};
+
+export const getAdminPayments = async (query: Record<string, unknown> = {}) => {
+  const filter: Record<string, unknown> = {};
+
+  if (
+    typeof query.status === "string" &&
+    query.status &&
+    query.status !== "ALL"
+  ) {
+    if (
+      !Object.values(PAYMENT_STATUS).includes(
+        query.status as (typeof PAYMENT_STATUS)[keyof typeof PAYMENT_STATUS]
+      )
+    ) {
+      throw new ApiError(400, "Invalid payment status filter.");
+    }
+    filter.status = query.status;
+  }
+
+  if (typeof query.search === "string" && query.search.trim()) {
+    const regex = new RegExp(escapeRegex(query.search.trim()), "i");
+    filter.$or = [
+      { requestNumber: regex },
+      { transactionId: regex },
+      { stripeCheckoutSessionId: regex },
+    ];
+  }
+
+  const sortOrder = query.sort === "oldest" ? 1 : -1;
+  const { page, limit, skip } = parsePagination(query, 20, 100);
+
+  const [items, total, summaryAgg] = await Promise.all([
+    Payment.find(filter)
+      .sort({ createdAt: sortOrder })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Payment.countDocuments(filter),
+    Payment.aggregate<{ totalPaid: number; paidCount: number }>([
+      { $match: { status: PAYMENT_STATUS.PAID } },
+      {
+        $group: {
+          _id: null,
+          totalPaid: { $sum: "$amount" },
+          paidCount: { $sum: 1 },
+        },
+      },
+    ]),
+  ]);
+
+  return {
+    items,
+    summary: {
+      totalPaidAmount: Number((summaryAgg[0]?.totalPaid ?? 0).toFixed(2)),
+      paidCount: summaryAgg[0]?.paidCount ?? 0,
+    },
+    pagination: buildPaginationMeta(total, page, limit),
+  };
+};
+
+export const getAdminPaymentById = async (paymentId: string) => {
+  if (!Types.ObjectId.isValid(paymentId)) {
+    throw new ApiError(400, "Invalid payment ID.");
+  }
+
+  const payment = await Payment.findById(paymentId).lean();
 
   if (!payment) {
     throw new ApiError(404, "Payment record not found.");
@@ -179,7 +259,7 @@ export const createCustomerCheckoutSession = async (
         },
       },
     ],
-    { new: true }
+    { new: true, updatePipeline: true }
   );
 
   if (!lockedPayment) {

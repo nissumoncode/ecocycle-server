@@ -6,6 +6,8 @@ import {
   getCustomerPaymentById,
   createCustomerCheckoutSession,
   getCustomerPaymentBySessionId,
+  getAdminPayments,
+  getAdminPaymentById,
 } from "./payment.service.js";
 
 export const getPaymentsController = asyncHandler(
@@ -90,6 +92,36 @@ export const createCheckoutController = asyncHandler(
       success: true,
       message: "Stripe Checkout Session created successfully.",
       data: checkout,
+    });
+  }
+);
+
+export const getAdminPaymentsController = asyncHandler(
+  async (req: Request, res: Response) => {
+    const result = await getAdminPayments(req.query as Record<string, unknown>);
+
+    res.status(200).json({
+      success: true,
+      message: "Payment records retrieved successfully.",
+      data: result,
+    });
+  }
+);
+
+export const getAdminPaymentDetailsController = asyncHandler(
+  async (req: Request, res: Response) => {
+    const paymentId = req.params.id;
+
+    if (typeof paymentId !== "string") {
+      throw new ApiError(400, "Invalid payment ID.");
+    }
+
+    const payment = await getAdminPaymentById(paymentId);
+
+    res.status(200).json({
+      success: true,
+      message: "Payment details retrieved successfully.",
+      data: payment,
     });
   }
 );

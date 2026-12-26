@@ -8,10 +8,26 @@ import {
   getPaymentDetailsController,
   createCheckoutController,
   getPaymentBySessionController,
+  getAdminPaymentsController,
+  getAdminPaymentDetailsController,
 } from "./payment.controller.js";
 import { checkoutSchema } from "./payment.validation.js";
 
 const router = Router();
+
+// Admin payment records (must be registered before /:id)
+router.get(
+  "/admin",
+  authMiddleware,
+  authorizeRoles(USER_ROLES.ADMIN),
+  getAdminPaymentsController
+);
+router.get(
+  "/admin/:id",
+  authMiddleware,
+  authorizeRoles(USER_ROLES.ADMIN),
+  getAdminPaymentDetailsController
+);
 
 router.use(authMiddleware, authorizeRoles(USER_ROLES.CUSTOMER));
 
