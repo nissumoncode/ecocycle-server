@@ -1,9 +1,10 @@
-﻿import CollectionRequest from "../requests/request.model.js";
+import CollectionRequest from "../requests/request.model.js";
 import Payment from "../payments/payment.model.js";
 import Recycling from "../recycling/recycling.model.js";
 import {
   REQUEST_STATUS,
   PAYMENT_STATUS,
+  PROCESSING_STATUS,
   USER_ROLES,
 } from "../../constants/index.js";
 import { getUserCollection } from "../../utils/userLookup.js";
@@ -218,6 +219,12 @@ export const getOperatorDashboard = async (operatorId: string) => {
 export const getAdminDashboard = async () => {
   const userCollection = getUserCollection();
 
+  const collectedRequestStatuses = [
+    REQUEST_STATUS.AWAITING_PAYMENT,
+    REQUEST_STATUS.PAID,
+    REQUEST_STATUS.COMPLETED,
+  ];
+
   const [
     totalCustomers,
     totalOperators,
@@ -246,6 +253,11 @@ export const getAdminDashboard = async () => {
     CollectionRequest.countDocuments({ status: REQUEST_STATUS.COMPLETED }),
     CollectionRequest.aggregate([
       {
+        $match: {
+          status: { $in: collectedRequestStatuses },
+        },
+      },
+      {
         $group: {
           _id: null,
           totalWaste: { $sum: { $ifNull: ["$actualWeight", 0] } },
@@ -253,6 +265,11 @@ export const getAdminDashboard = async () => {
       },
     ]),
     Recycling.aggregate([
+      {
+        $match: {
+          status: PROCESSING_STATUS.PROCESSED,
+        },
+      },
       {
         $group: {
           _id: null,
@@ -267,17 +284,24 @@ export const getAdminDashboard = async () => {
     ]),
     CollectionRequest.aggregate([
       {
+        $match: {
+          status: { $in: collectedRequestStatuses },
+          collectionDate: { $type: "date" },
+        },
+      },
+      {
         $group: {
           _id: {
-            year: { $year: "$createdAt" },
-            month: { $month: "$createdAt" },
+            year: { $year: "$collectionDate" },
+            month: { $month: "$collectionDate" },
           },
           requests: { $sum: 1 },
           collectedWeight: { $sum: { $ifNull: ["$actualWeight", 0] } },
         },
       },
-      { $sort: { "_id.year": 1, "_id.month": 1 } },
+      { $sort: { "_id.year": -1, "_id.month": -1 } },
       { $limit: 12 },
+      { $sort: { "_id.year": 1, "_id.month": 1 } },
     ]),
     Payment.aggregate([
       { $match: { status: PAYMENT_STATUS.PAID } },
@@ -291,10 +315,16 @@ export const getAdminDashboard = async () => {
           count: { $sum: 1 },
         },
       },
-      { $sort: { "_id.year": 1, "_id.month": 1 } },
+      { $sort: { "_id.year": -1, "_id.month": -1 } },
       { $limit: 12 },
+      { $sort: { "_id.year": 1, "_id.month": 1 } },
     ]),
     CollectionRequest.aggregate([
+      {
+        $match: {
+          status: { $in: collectedRequestStatuses },
+        },
+      },
       { $unwind: "$categories" },
       {
         $group: {
@@ -315,14 +345,27 @@ export const getAdminDashboard = async () => {
         $group: {
           _id: { city: "$city", areaName: "$areaName" },
           requests: { $sum: 1 },
-          collectedWeight: { $sum: { $ifNull: ["$actualWeight", 0] } },
+          collectedWeight: {
+            $sum: {
+              $cond: [
+                { $in: ["$status", collectedRequestStatuses] },
+                { $ifNull: ["$actualWeight", 0] },
+                0,
+              ],
+            },
+          },
         },
       },
       { $sort: { requests: -1 } },
       { $limit: 15 },
     ]),
     Recycling.aggregate([
-      { $match: { recyclingCenterId: { $exists: true, $ne: null } } },
+      {
+        $match: {
+          status: PROCESSING_STATUS.PROCESSED,
+          recyclingCenterId: { $exists: true, $ne: null },
+        },
+      },
       {
         $group: {
           _id: {
