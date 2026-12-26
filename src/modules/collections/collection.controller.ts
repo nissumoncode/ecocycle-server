@@ -1,4 +1,4 @@
-﻿import type { Request, Response } from "express";
+import type { Request, Response } from "express";
 import asyncHandler from "../../utils/asyncHandler.js";
 import { ApiError } from "../../utils/ApiError.js";
 import {
@@ -85,15 +85,19 @@ export const getOperatorAssignmentsController = asyncHandler(
       throw new ApiError(401, "Operator authentication required.");
     }
 
-    const status =
-      typeof req.query.status === "string" ? req.query.status : undefined;
-
-    const requests = await getOperatorAssignments(req.user.id, status);
+    const result = await getOperatorAssignments(req.user.id, {
+      status: req.query.status,
+      search: req.query.search,
+      sort: req.query.sort,
+      page: req.query.page,
+      limit: req.query.limit,
+      collectionView: req.query.collectionView,
+    });
 
     res.status(200).json({
       success: true,
       message: "Assigned collection requests retrieved successfully.",
-      data: requests,
+      data: result,
     });
   }
 );

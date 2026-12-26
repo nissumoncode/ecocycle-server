@@ -1,4 +1,8 @@
-﻿import { Types } from "mongoose";
+import { Types } from "mongoose";
+import {
+  buildPaginationMeta,
+  parsePagination,
+} from "../../utils/pagination.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { REQUEST_STATUS, USER_ROLES } from "../../constants/index.js";
 import { findActiveOperatorById } from "../../utils/userLookup.js";
@@ -49,32 +53,127 @@ export const assignOperatorToRequest = async (
 
   await request.save();
 
+  await Promise.all([
+    notifySafe({
+      recipientId: request.customerId,
+      recipientRole: USER_ROLES.CUSTOMER,
+      title: "Collection request approved",
+      message: `Your collection request ${request.requestNumber} has been approved and assigned to operator ${operator.name}.`,
+      type: NOTIFICATION_TYPES.REQUEST_UPDATE,
+      link: `/dashboard/requests/${String(request._id)}`,
+      deduplicationKey: `req:${String(request._id)}:assigned:${operator.id}:customer`,
+    }),
+    notifySafe({
+      recipientId: operator.id,
+      recipientRole: USER_ROLES.OPERATOR,
+      title: "New collection assignment",
+      message: `Request ${request.requestNumber} has been assigned to you by Admin.`,
+      type: NOTIFICATION_TYPES.REQUEST_UPDATE,
+      link: `/operator/requests/${String(request._id)}`,
+      deduplicationKey: `req:${String(request._id)}:assigned:${operator.id}:operator`,
+    }),
+  ]);
+
   return request;
 };
 
 export const getOperatorAssignments = async (
   operatorId: string,
-  status?: string
+  queryParams: Record<string, unknown> = {}
 ) => {
-  const query: Record<string, unknown> = {
+  const filter: Record<string, unknown> = {
     assignedOperatorId: operatorId,
   };
 
-  if (status) {
+  if (typeof queryParams.status === "string" && queryParams.status !== "ALL") {
     if (
       !Object.values(REQUEST_STATUS).includes(
-        status as (typeof REQUEST_STATUS)[keyof typeof REQUEST_STATUS]
+        queryParams.status as (typeof REQUEST_STATUS)[keyof typeof REQUEST_STATUS]
       )
     ) {
       throw new ApiError(400, "Invalid request status filter.");
     }
 
-    query.status = status;
+    filter.status = queryParams.status;
   }
 
-  return CollectionRequest.find(query)
-    .sort({ preferredDate: 1, createdAt: -1 })
-    .lean();
+  if (queryParams.collectionView === "true") {
+    const workflowStatuses = [REQUEST_STATUS.APPROVED, REQUEST_STATUS.SCHEDULED];
+
+    if (filter.status && !workflowStatuses.includes(filter.status as typeof workflowStatuses[number])) {
+      filter.status = { $in: [] };
+    } else if (filter.status) {
+      filter.status = filter.status;
+    } else {
+      filter.status = { $in: workflowStatuses };
+    }
+  }
+
+  if (typeof queryParams.search === "string" && queryParams.search.trim()) {
+    const escapedSearch = queryParams.search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const searchRegex = new RegExp(escapedSearch, "i");
+
+    filter.$or = [
+      { requestNumber: searchRegex },
+      { customerName: searchRegex },
+      { pickupAddress: searchRegex },
+    ];
+  }
+
+  const allowedSorts = ["newest", "oldest", "date-asc", "date-desc"] as const;
+  const sort = allowedSorts.includes(queryParams.sort as typeof allowedSorts[number])
+    ? queryParams.sort
+    : "newest";
+
+  const sortOption =
+    sort === "oldest"
+      ? { createdAt: 1 as const }
+      : sort === "date-desc"
+        ? { preferredDate: -1 as const, createdAt: -1 as const }
+        : sort === "date-asc"
+          ? { preferredDate: 1 as const, createdAt: -1 as const }
+          : { createdAt: -1 as const };
+
+  const { page, limit, skip } = parsePagination(queryParams, 10, 100);
+
+  const countsFilter = { assignedOperatorId: operatorId };
+
+  const [items, total, statusCounts] = await Promise.all([
+    CollectionRequest.find(filter)
+      .sort(sortOption)
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    CollectionRequest.countDocuments(filter),
+    CollectionRequest.aggregate([
+      { $match: countsFilter },
+      { $group: { _id: "$status", total: { $sum: 1 } } },
+    ]),
+  ]);
+
+  const countByStatus = new Map<string, number>(
+    statusCounts.map((entry: { _id: string; total: number }) => [
+      entry._id,
+      entry.total,
+    ])
+  );
+
+  const collected =
+    (countByStatus.get(REQUEST_STATUS.COLLECTED) ?? 0) +
+    (countByStatus.get(REQUEST_STATUS.AWAITING_PAYMENT) ?? 0) +
+    (countByStatus.get(REQUEST_STATUS.PAID) ?? 0);
+
+  return {
+    items,
+    pagination: buildPaginationMeta(total, page, limit),
+    counts: {
+      total: [...countByStatus.values()].reduce((sum, value) => sum + value, 0),
+      new: countByStatus.get(REQUEST_STATUS.APPROVED) ?? 0,
+      scheduled: countByStatus.get(REQUEST_STATUS.SCHEDULED) ?? 0,
+      collected,
+      completed: countByStatus.get(REQUEST_STATUS.COMPLETED) ?? 0,
+    },
+  };
 };
 
 export const getOperatorAssignmentById = async (
@@ -128,6 +227,25 @@ export const validateOperatorCollectionUpdate = async (
         400,
         "Confirmed pickup date and time are required."
       );
+    }
+
+    const scheduledDate = input.scheduledPickupDate;
+    const today = new Date();
+
+    const scheduledDay = Date.UTC(
+      scheduledDate.getUTCFullYear(),
+      scheduledDate.getUTCMonth(),
+      scheduledDate.getUTCDate()
+    );
+
+    const todayDay = Date.UTC(
+      today.getUTCFullYear(),
+      today.getUTCMonth(),
+      today.getUTCDate()
+    );
+
+    if (scheduledDay < todayDay) {
+      throw new ApiError(400, "Scheduled pickup date cannot be in the past.");
     }
   }
 
@@ -291,8 +409,18 @@ export const updateOperatorCollection = async (
       calculatedFinalFee += categoryFinalFee;
 
       return {
-        ...category,
+        categoryId: category.categoryId,
+        categoryName: category.categoryName,
+        estimatedWeight: category.estimatedWeight,
         actualWeight: submitted.actualWeight,
+        ...(category.description !== undefined
+          ? { description: category.description }
+          : {}),
+        ...(category.imageUrl !== undefined
+          ? { imageUrl: category.imageUrl }
+          : {}),
+        unitPrice: category.unitPrice,
+        estimatedFee: category.estimatedFee,
       };
     });
 
@@ -559,8 +687,4 @@ export const rejectCollectionRequest = async (
 
   return request;
 };
-
-
-
-
 
