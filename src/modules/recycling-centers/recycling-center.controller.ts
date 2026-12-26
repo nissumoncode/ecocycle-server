@@ -1,4 +1,4 @@
-import type { Request, Response } from "express";
+﻿import type { Request, Response } from "express";
 import asyncHandler from "../../utils/asyncHandler.js";
 import { ApiError } from "../../utils/ApiError.js";
 import {
@@ -30,8 +30,7 @@ export const getAllRecyclingCentersController = asyncHandler(
     res.status(200).json({
       success: true,
       message: "All recycling centers retrieved successfully.",
-      data: result.items,
-      pagination: result.pagination,
+      data: result,
     });
   }
 );
