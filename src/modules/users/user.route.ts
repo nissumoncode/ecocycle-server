@@ -4,7 +4,10 @@ import authMiddleware from "../../middlewares/auth.middleware.js";
 import authorizeRoles from "../../middlewares/role.middleware.js";
 import upload from "../../middlewares/upload.middleware.js";
 import { USER_ROLES } from "../../constants/index.js";
-import { createOperatorController } from "./user.controller.js";
+import {
+  createOperatorController,
+  getAdminUsersController,
+} from "./user.controller.js";
 import { createOperatorSchema } from "./user.validation.js";
 import { updateProfileSchema } from "./profile.validation.js";
 import {
@@ -13,6 +16,13 @@ import {
 } from "./profile.controller.js";
 
 const router = Router();
+
+router.get(
+  "/admin",
+  authMiddleware,
+  authorizeRoles(USER_ROLES.ADMIN),
+  getAdminUsersController
+);
 
 router.get(
   "/me",
