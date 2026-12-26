@@ -1,4 +1,5 @@
-import { Router } from "express";
+﻿﻿import { Router } from "express";
+import aiRoutes from "../modules/ai/ai.route.js";
 import contactRoutes from "../modules/contact/contact.route.js";
 import userRoutes from "../modules/users/user.route.js";
 import categoryRoutes from "../modules/categories/category.route.js";
@@ -22,6 +23,7 @@ router.get("/health", (_req, res) => {
 });
 
 router.use("/contact", contactRoutes);
+router.use("/ai", aiRoutes);
 router.use("/users", userRoutes);
 router.use("/operators", operatorRoutes);
 router.use("/categories", categoryRoutes);
