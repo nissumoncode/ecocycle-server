@@ -16,10 +16,9 @@ export const getOperatorsController = asyncHandler(
     res.status(200).json({
       success: true,
       message: "Operators retrieved successfully.",
-      data: result.items,
-      pagination: result.pagination,
+      data: result,
     });
-  }
+  },
 );
 
 export const getOperatorByIdController = asyncHandler(
@@ -36,7 +35,7 @@ export const getOperatorByIdController = asyncHandler(
       message: "Operator details retrieved successfully.",
       data: operator,
     });
-  }
+  },
 );
 
 export const createOperatorAdminController = asyncHandler(
@@ -53,7 +52,7 @@ export const createOperatorAdminController = asyncHandler(
         role: operator.role,
       },
     });
-  }
+  },
 );
 
 export const updateOperatorController = asyncHandler(
@@ -70,7 +69,7 @@ export const updateOperatorController = asyncHandler(
       message: "Operator updated successfully.",
       data: operator,
     });
-  }
+  },
 );
 
 export const deleteOperatorController = asyncHandler(
@@ -87,5 +86,5 @@ export const deleteOperatorController = asyncHandler(
       message: "Operator deleted successfully.",
       data: result,
     });
-  }
+  },
 );

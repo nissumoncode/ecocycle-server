@@ -1,5 +1,6 @@
 import type { Document, Filter } from "mongodb";
 import { ApiError } from "../../utils/ApiError.js";
+import { db } from "../../lib/auth.js";
 import { REQUEST_STATUS, USER_ROLES } from "../../constants/index.js";
 import {
   buildUserIdFilter,
@@ -41,7 +42,7 @@ export const getOperators = async (query: Record<string, unknown> = {}) => {
   const [rawOperators, total, statsAgg] = await Promise.all([
     collection
       .find(filter)
-      .sort({ createdAt: -1 })
+      .sort(query.sort === "oldest" ? { createdAt: 1 } : query.sort === "name-asc" ? { name: 1, _id: 1 } : query.sort === "name-desc" ? { name: -1, _id: 1 } : { createdAt: -1 })
       .skip(skip)
       .limit(limit)
       .toArray(),
@@ -204,12 +205,8 @@ export const deleteOperator = async (operatorId: string) => {
     );
   }
 
-  await collection.db
-    .collection("account")
-    .deleteMany({ userId: existing._id });
-  await collection.db
-    .collection("session")
-    .deleteMany({ userId: existing._id });
+  await db.collection("account").deleteMany({ userId: normalized.id });
+  await db.collection("session").deleteMany({ userId: normalized.id });
   await collection.deleteOne({ _id: existing._id });
 
   return { deletedId: normalized.id };
