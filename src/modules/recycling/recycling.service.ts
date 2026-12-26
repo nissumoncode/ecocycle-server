@@ -9,18 +9,66 @@ import {
 import CollectionRequest from "../requests/request.model.js";
 import RecyclingCenter from "../recycling-centers/recycling-center.model.js";
 import Recycling from "./recycling.model.js";
+import {
+  buildPaginationMeta,
+  parsePagination,
+} from "../../utils/pagination.js";
 import { notifyAdmins, notifySafe } from "../notifications/notification.service.js";
 import { NOTIFICATION_TYPES } from "../notifications/notification.model.js";
 import type { CreateRecyclingInput } from "./recycling.validation.js";
 
-export const getOperatorRecyclingQueue = async (operatorId: string) => {
-  const requests = await CollectionRequest.find({
+const escapeRegex = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export const getOperatorRecyclingQueue = async (
+  operatorId: string,
+  query: Record<string, unknown> = {}
+) => {
+  const filter: Record<string, unknown> = {
     assignedOperatorId: operatorId,
     status: { $in: [REQUEST_STATUS.PAID, REQUEST_STATUS.COMPLETED] },
     paymentStatus: PAYMENT_STATUS.PAID,
-  })
-    .sort({ updatedAt: -1 })
-    .lean();
+  };
+
+  if (typeof query.status === "string" && query.status && query.status !== "ALL") {
+    if (
+      query.status !== REQUEST_STATUS.PAID &&
+      query.status !== REQUEST_STATUS.COMPLETED
+    ) {
+      throw new ApiError(400, "Invalid recycling queue status filter.");
+    }
+    filter.status = query.status;
+  }
+
+  if (typeof query.search === "string" && query.search.trim()) {
+    const regex = new RegExp(escapeRegex(query.search.trim()), "i");
+    filter.$or = [
+      { requestNumber: regex },
+      { customerName: regex },
+      { city: regex },
+      { areaName: regex },
+    ];
+  }
+
+  const sortOrder =
+    query.sort === "oldest"
+      ? { updatedAt: 1 as const, _id: 1 as const }
+      : query.sort === "request-asc"
+        ? { requestNumber: 1 as const, _id: 1 as const }
+        : query.sort === "request-desc"
+          ? { requestNumber: -1 as const, _id: 1 as const }
+          : { updatedAt: -1 as const, _id: -1 as const };
+
+  const { page, limit, skip } = parsePagination(query, 10, 100);
+
+  const [requests, total] = await Promise.all([
+    CollectionRequest.find(filter)
+      .sort(sortOrder)
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    CollectionRequest.countDocuments(filter),
+  ]);
 
   const requestIds = requests.map((req) => String(req._id));
 
@@ -35,10 +83,15 @@ export const getOperatorRecyclingQueue = async (operatorId: string) => {
     recordsByRequest.set(record.requestId, existing);
   }
 
-  return requests.map((req) => ({
+  const items = requests.map((req) => ({
     ...req,
     recyclingRecords: recordsByRequest.get(String(req._id)) ?? [],
   }));
+
+  return {
+    items,
+    pagination: buildPaginationMeta(total, page, limit),
+  };
 };
 
 export const getRecyclingByRequestId = async (

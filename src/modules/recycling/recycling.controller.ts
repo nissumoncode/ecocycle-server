@@ -12,7 +12,7 @@ export const getOperatorRecyclingQueueController = asyncHandler(
   async (req: Request, res: Response) => {
     if (!req.user?.id) throw new ApiError(401, "Authentication required.");
 
-    const data = await getOperatorRecyclingQueue(req.user.id);
+    const data = await getOperatorRecyclingQueue(req.user.id, req.query as Record<string, unknown>);
 
     res.status(200).json({
       success: true,
