@@ -29,7 +29,7 @@ export const getNotificationsController = asyncHandler(
 
     const unreadOnly = req.query.unreadOnly === "true";
 
-    const notifications = await getUserNotifications(
+    const { notifications, unreadCount } = await getUserNotifications(
       user.id,
       user.role,
       limit,
@@ -39,7 +39,10 @@ export const getNotificationsController = asyncHandler(
     res.status(200).json({
       success: true,
       message: "Notifications retrieved successfully.",
-      data: notifications,
+      data: {
+        notifications,
+        unreadCount,
+      },
     });
   }
 );

@@ -51,14 +51,25 @@ export const getUserNotifications = async (
     ? Math.min(Math.max(Math.floor(limit), 1), 50)
     : 20;
 
-  return Notification.find({
+  const filter = {
     recipientId,
     recipientRole,
     ...(unreadOnly ? { isRead: false } : {}),
-  })
-    .sort({ createdAt: -1 })
-    .limit(safeLimit)
-    .lean();
+  };
+
+  const [notifications, unreadCount] = await Promise.all([
+    Notification.find(filter)
+      .sort({ createdAt: -1 })
+      .limit(safeLimit)
+      .lean(),
+    Notification.countDocuments({
+      recipientId,
+      recipientRole,
+      isRead: false,
+    }),
+  ]);
+
+  return { notifications, unreadCount };
 };
 
 export const markNotificationAsRead = async (
@@ -142,12 +153,18 @@ export const notifyAdmins = async (
       .project({ _id: 1, id: 1 })
       .toArray();
 
-    await Promise.allSettled(
+    if (admins.length === 0) {
+      console.warn("Admin notification skipped: no admin users found.");
+      return;
+    }
+
+    const results = await Promise.allSettled(
       admins.map((admin) => {
         const recipientId =
           typeof admin.id === "string" && admin.id.trim()
             ? admin.id
             : String(admin._id);
+
         return createNotification({
           ...input,
           recipientId,
@@ -158,6 +175,15 @@ export const notifyAdmins = async (
         });
       })
     );
+
+    results.forEach((result, index) => {
+      if (result.status === "rejected") {
+        console.error(
+          `Admin notification failed for recipient ${index + 1}:`,
+          result.reason
+        );
+      }
+    });
   } catch (error) {
     console.error("Admin notification emit failed:", error);
   }
