@@ -15,7 +15,7 @@ export const generalRateLimiter = rateLimit({
 // Login: 5 attempts per 15 minutes
 export const loginRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 5,
+  limit: 20,
   standardHeaders: "draft-8",
   legacyHeaders: false,
   message: {

@@ -1,4 +1,4 @@
-﻿import { betterAuth } from "better-auth";
+import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { MongoClient } from "mongodb";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
@@ -13,7 +13,7 @@ import {
 } from "../constants/auth-permissions.js";
 
 const client = new MongoClient(env.DATABASE_URL);
-const db = client.db("ecocycle");
+export const db = client.db("ecocycle");
 
 export const closeAuthClient = async (): Promise<void> => {
   await client.close();
