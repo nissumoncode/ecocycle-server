@@ -1,11 +1,14 @@
 import type { Request, Response } from "express";
 import asyncHandler from "../../utils/asyncHandler.js";
 import { ApiError } from "../../utils/ApiError.js";
+import { uploadImageBuffer } from "../../utils/cloudinaryUpload.js";
 import {
   createCollectionRequest,
   getCustomerRequests,
   getCustomerRequestById,
   cancelCustomerRequest,
+  getAdminRequests,
+  getAdminRequestById,
 } from "./request.service.js";
 
 const getCustomer = (req: Request) => {
@@ -92,6 +95,56 @@ export const cancelRequestController = asyncHandler(
     res.status(200).json({
       success: true,
       message: "Collection request cancelled successfully.",
+      data: request,
+    });
+  }
+);
+
+export const uploadWasteImageController = asyncHandler(
+  async (req: Request, res: Response) => {
+    if (!req.file) {
+      throw new ApiError(400, "Waste image file is required.");
+    }
+
+    const uploaded = await uploadImageBuffer(
+      req.file,
+      "ecocycle/waste-images",
+      "Unable to upload waste image. Please try again."
+    );
+
+    res.status(200).json({
+      success: true,
+      message: "Waste image uploaded successfully.",
+      data: uploaded,
+    });
+  }
+);
+
+export const getAdminRequestsController = asyncHandler(
+  async (req: Request, res: Response) => {
+    const result = await getAdminRequests(req.query as Record<string, unknown>);
+
+    res.status(200).json({
+      success: true,
+      message: "Collection requests retrieved successfully.",
+      data: result,
+    });
+  }
+);
+
+export const getAdminRequestDetailsController = asyncHandler(
+  async (req: Request, res: Response) => {
+    const requestId = req.params.id;
+
+    if (typeof requestId !== "string") {
+      throw new ApiError(400, "Invalid collection request ID.");
+    }
+
+    const request = await getAdminRequestById(requestId);
+
+    res.status(200).json({
+      success: true,
+      message: "Collection request details retrieved successfully.",
       data: request,
     });
   }

@@ -1,4 +1,4 @@
-﻿import { z } from "zod";
+import { z } from "zod";
 
 const httpUrlSchema = z
   .string()
@@ -25,7 +25,7 @@ export const createRequestSchema = z.object({
   pickupAddress: z.string().trim().min(5).max(500),
   city: z.string().trim().min(2).max(100),
   areaId: z.string().min(1),
-  preferredDate: z.string().min(1),
+  preferredDate: z.iso.datetime(),
   timeSlot: z.string().trim().min(2).max(100),
   instructions: z.string().max(1000).optional(),
 });

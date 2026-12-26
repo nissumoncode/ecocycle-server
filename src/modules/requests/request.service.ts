@@ -4,11 +4,20 @@ import { ApiError } from "../../utils/ApiError.js";
 import {
   REQUEST_STATUS,
   PAYMENT_STATUS,
+  USER_ROLES,
 } from "../../constants/index.js";
 import Category from "../categories/category.model.js";
 import Area from "../areas/area.model.js";
+import Payment from "../payments/payment.model.js";
+import Recycling from "../recycling/recycling.model.js";
 import CollectionRequest from "./request.model.js";
 import { findUserById } from "../../utils/userLookup.js";
+import {
+  buildPaginationMeta,
+  parsePagination,
+} from "../../utils/pagination.js";
+import { notifyAdmins, notifySafe } from "../notifications/notification.service.js";
+import { NOTIFICATION_TYPES } from "../notifications/notification.model.js";
 import type { CreateRequestInput } from "./request.validation.js";
 
 interface CustomerIdentity {
@@ -84,7 +93,19 @@ export const createCollectionRequest = async (
     throw new ApiError(400, "Invalid preferred pickup date.");
   }
 
-  if (preferredDate.getTime() < Date.now()) {
+  const today = new Date();
+  const preferredDay = Date.UTC(
+    preferredDate.getUTCFullYear(),
+    preferredDate.getUTCMonth(),
+    preferredDate.getUTCDate()
+  );
+  const todayDay = Date.UTC(
+    today.getUTCFullYear(),
+    today.getUTCMonth(),
+    today.getUTCDate()
+  );
+
+  if (preferredDay < todayDay) {
     throw new ApiError(400, "Preferred pickup date cannot be in the past.");
   }
 
@@ -150,6 +171,14 @@ export const createCollectionRequest = async (
         createdAt: new Date(),
       },
     ],
+  });
+
+  await notifyAdmins({
+    title: "New collection request",
+    message: `${customerName} submitted request ${request.requestNumber} (${area.name}, ${area.city}).`,
+    type: NOTIFICATION_TYPES.REQUEST_UPDATE,
+    link: `/admin/requests/${String(request._id)}`,
+    deduplicationKey: `req:${String(request._id)}:created:admin`,
   });
 
   return request;
@@ -246,5 +275,115 @@ export const cancelCustomerRequest = async (
 
   await request.save();
 
+  const cancelNotifications = [
+    notifyAdmins({
+      title: "Collection request cancelled",
+      message: `Customer ${request.customerName} cancelled request ${request.requestNumber}.`,
+      type: NOTIFICATION_TYPES.REQUEST_UPDATE,
+      link: `/admin/requests/${String(request._id)}`,
+      deduplicationKey: `req:${String(request._id)}:cancelled:admin`,
+    }),
+  ];
+
+  if (request.assignedOperatorId) {
+    cancelNotifications.push(
+      notifySafe({
+        recipientId: request.assignedOperatorId,
+        recipientRole: USER_ROLES.OPERATOR,
+        title: "Assigned request cancelled",
+        message: `Request ${request.requestNumber} was cancelled by the customer.`,
+        type: NOTIFICATION_TYPES.REQUEST_UPDATE,
+        link: `/operator/requests/${String(request._id)}`,
+        deduplicationKey: `req:${String(request._id)}:cancelled:operator`,
+      })
+    );
+  }
+
+  await Promise.all(cancelNotifications);
+
   return request;
+};
+
+const escapeRegex = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export const getAdminRequests = async (query: Record<string, unknown> = {}) => {
+  const filter: Record<string, unknown> = {};
+
+  if (typeof query.status === "string" && query.status && query.status !== "ALL") {
+    if (
+      !Object.values(REQUEST_STATUS).includes(
+        query.status as (typeof REQUEST_STATUS)[keyof typeof REQUEST_STATUS]
+      )
+    ) {
+      throw new ApiError(400, "Invalid request status filter.");
+    }
+    filter.status = query.status;
+  }
+
+  if (
+    typeof query.paymentStatus === "string" &&
+    query.paymentStatus &&
+    query.paymentStatus !== "ALL"
+  ) {
+    if (
+      !Object.values(PAYMENT_STATUS).includes(
+        query.paymentStatus as (typeof PAYMENT_STATUS)[keyof typeof PAYMENT_STATUS]
+      )
+    ) {
+      throw new ApiError(400, "Invalid payment status filter.");
+    }
+    filter.paymentStatus = query.paymentStatus;
+  }
+
+  if (typeof query.search === "string" && query.search.trim()) {
+    const regex = new RegExp(escapeRegex(query.search.trim()), "i");
+    filter.$or = [
+      { requestNumber: regex },
+      { customerName: regex },
+      { customerEmail: regex },
+      { city: regex },
+      { areaName: regex },
+    ];
+  }
+
+  const sortOrder = query.sort === "oldest" ? 1 : -1;
+  const { page, limit, skip } = parsePagination(query, 20, 100);
+
+  const [items, total] = await Promise.all([
+    CollectionRequest.find(filter)
+      .sort({ createdAt: sortOrder })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    CollectionRequest.countDocuments(filter),
+  ]);
+
+  return {
+    items,
+    pagination: buildPaginationMeta(total, page, limit),
+  };
+};
+
+export const getAdminRequestById = async (requestId: string) => {
+  if (!Types.ObjectId.isValid(requestId)) {
+    throw new ApiError(400, "Invalid collection request ID.");
+  }
+
+  const request = await CollectionRequest.findById(requestId).lean();
+
+  if (!request) {
+    throw new ApiError(404, "Collection request not found.");
+  }
+
+  const [recyclingRecords, payment] = await Promise.all([
+    Recycling.find({ requestId }).sort({ categoryName: 1 }).lean(),
+    Payment.findOne({ requestId }).lean(),
+  ]);
+
+  return {
+    ...request,
+    recyclingRecords,
+    payment,
+  };
 };
