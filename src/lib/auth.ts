@@ -26,7 +26,7 @@ export const auth = betterAuth({
 
   secret: env.BETTER_AUTH_SECRET,
 
-  trustedOrigins: [env.FRONTEND_URL],
+  trustedOrigins: [env.FRONTEND_URL, "http://localhost:3000"],
 
   database: mongodbAdapter(db, {
     client,
@@ -57,9 +57,7 @@ export const auth = betterAuth({
             return;
           }
 
-          const name = typeof user.name === "string"
-            ? user.name.trim()
-            : "";
+          const name = typeof user.name === "string" ? user.name.trim() : "";
 
           const phoneNumber = user.phoneNumber;
 
