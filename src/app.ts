@@ -1,4 +1,4 @@
-﻿import express from "express";
+import express from "express";
 import helmet from "helmet";
 import morgan from "morgan";
 import { toNodeHandler } from "better-auth/node";
@@ -14,6 +14,8 @@ import notFoundHandler from "./middlewares/not-found.middleware.js";
 import globalErrorHandler from "./middlewares/error.middleware.js";
 
 const app = express();
+
+app.use(express.static("public"));
 
 // Security headers & logging
 app.use(helmet());
@@ -57,4 +59,3 @@ app.use(notFoundHandler);
 app.use(globalErrorHandler);
 
 export default app;
-
