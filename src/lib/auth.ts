@@ -26,6 +26,13 @@ export const auth = betterAuth({
 
   secret: env.BETTER_AUTH_SECRET,
 
+  advanced: {
+    defaultCookieAttributes: {
+      sameSite: env.NODE_ENV === "production" ? "none" : "lax",
+      secure: env.NODE_ENV === "production",
+    },
+  },
+
   trustedOrigins: [env.FRONTEND_URL, "http://localhost:3000"],
 
   database: mongodbAdapter(db, {
