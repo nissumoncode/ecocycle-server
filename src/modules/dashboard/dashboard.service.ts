@@ -99,6 +99,25 @@ export const getCustomerDashboard = async (customerId: string) => {
 };
 
 export const getOperatorDashboard = async (operatorId: string) => {
+  const collectedRequestStatuses = [
+    REQUEST_STATUS.COLLECTED,
+    REQUEST_STATUS.AWAITING_PAYMENT,
+    REQUEST_STATUS.PAID,
+    REQUEST_STATUS.COMPLETED,
+  ];
+
+  // Start of the last seven calendar days in Bangladesh time.
+  const dhakaNow = new Date(Date.now() + 6 * 60 * 60 * 1000);
+  dhakaNow.setUTCHours(0, 0, 0, 0);
+  dhakaNow.setUTCDate(dhakaNow.getUTCDate() - 6);
+
+  const sevenDayStart = new Date(
+    dhakaNow.getTime() - 6 * 60 * 60 * 1000
+  );
+  const sevenDayEnd = new Date(
+    sevenDayStart.getTime() + 7 * 24 * 60 * 60 * 1000
+  );
+
   const [
     totalAssigned,
     newAssigned,
@@ -108,18 +127,22 @@ export const getOperatorDashboard = async (operatorId: string) => {
     totalWeightResult,
     categoryDistribution,
     monthlyCollections,
+    dailyCollections,
     statusDistribution,
     recentRequests,
   ] = await Promise.all([
     CollectionRequest.countDocuments({ assignedOperatorId: operatorId }),
+
     CollectionRequest.countDocuments({
       assignedOperatorId: operatorId,
       status: REQUEST_STATUS.APPROVED,
     }),
+
     CollectionRequest.countDocuments({
       assignedOperatorId: operatorId,
       status: REQUEST_STATUS.SCHEDULED,
     }),
+
     CollectionRequest.countDocuments({
       assignedOperatorId: operatorId,
       status: {
@@ -130,12 +153,19 @@ export const getOperatorDashboard = async (operatorId: string) => {
         ],
       },
     }),
+
     CollectionRequest.countDocuments({
       assignedOperatorId: operatorId,
       status: REQUEST_STATUS.COMPLETED,
     }),
+
     CollectionRequest.aggregate([
-      { $match: { assignedOperatorId: operatorId } },
+      {
+        $match: {
+          assignedOperatorId: operatorId,
+          status: { $in: collectedRequestStatuses },
+        },
+      },
       {
         $group: {
           _id: null,
@@ -143,32 +173,49 @@ export const getOperatorDashboard = async (operatorId: string) => {
         },
       },
     ]),
+
     CollectionRequest.aggregate([
-      { $match: { assignedOperatorId: operatorId } },
+      {
+        $match: {
+          assignedOperatorId: operatorId,
+          status: { $in: collectedRequestStatuses },
+        },
+      },
       { $unwind: "$categories" },
+      { $match: { "categories.actualWeight": { $gt: 0 } } },
       {
         $group: {
           _id: "$categories.categoryName",
-          weight: {
-            $sum: {
-              $ifNull: [
-                "$categories.actualWeight",
-                "$categories.estimatedWeight",
-              ],
-            },
-          },
+          weight: { $sum: "$categories.actualWeight" },
           count: { $sum: 1 },
         },
       },
       { $sort: { weight: -1 } },
     ]),
+
     CollectionRequest.aggregate([
-      { $match: { assignedOperatorId: operatorId } },
+      {
+        $match: {
+          assignedOperatorId: operatorId,
+          status: { $in: collectedRequestStatuses },
+          collectionDate: { $ne: null },
+        },
+      },
       {
         $group: {
           _id: {
-            year: { $year: "$createdAt" },
-            month: { $month: "$createdAt" },
+            year: {
+              $year: {
+                date: "$collectionDate",
+                timezone: "Asia/Dhaka",
+              },
+            },
+            month: {
+              $month: {
+                date: "$collectionDate",
+                timezone: "Asia/Dhaka",
+              },
+            },
           },
           requests: { $sum: 1 },
           collectedWeight: { $sum: { $ifNull: ["$actualWeight", 0] } },
@@ -177,12 +224,37 @@ export const getOperatorDashboard = async (operatorId: string) => {
       { $sort: { "_id.year": 1, "_id.month": 1 } },
       { $limit: 12 },
     ]),
+
+    CollectionRequest.aggregate([
+      {
+        $match: {
+          assignedOperatorId: operatorId,
+          status: { $in: collectedRequestStatuses },
+          collectionDate: { $gte: sevenDayStart, $lt: sevenDayEnd },
+        },
+      },
+      {
+        $group: {
+          _id: {
+            $dateToString: {
+              format: "%Y-%m-%d",
+              date: "$collectionDate",
+              timezone: "Asia/Dhaka",
+            },
+          },
+          weight: { $sum: { $ifNull: ["$actualWeight", 0] } },
+        },
+      },
+      { $sort: { _id: 1 } },
+    ]),
+
     CollectionRequest.aggregate([
       { $match: { assignedOperatorId: operatorId } },
       { $group: { _id: "$status", count: { $sum: 1 } } },
     ]),
+
     CollectionRequest.find({ assignedOperatorId: operatorId })
-      .sort({ updatedAt: -1 })
+      .sort({ createdAt: -1 })
       .limit(5)
       .lean(),
   ]);
@@ -198,24 +270,32 @@ export const getOperatorDashboard = async (operatorId: string) => {
         (totalWeightResult[0]?.totalWeight ?? 0).toFixed(2)
       ),
     },
+
     categoryDistribution: categoryDistribution.map((entry) => ({
       category: entry._id,
       weight: Number((entry.weight ?? 0).toFixed(2)),
       count: entry.count,
     })),
+
     monthlyCollections: monthlyCollections.map((entry) => ({
       month: `${entry._id.year}-${String(entry._id.month).padStart(2, "0")}`,
       requests: entry.requests,
       collectedWeight: Number((entry.collectedWeight ?? 0).toFixed(2)),
     })),
+
+    dailyCollections: dailyCollections.map((entry) => ({
+      date: entry._id,
+      weight: Number((entry.weight ?? 0).toFixed(2)),
+    })),
+
     statusDistribution: statusDistribution.map((entry) => ({
       status: entry._id,
       count: entry.count,
     })),
+
     recentRequests,
   };
 };
-
 export const getAdminDashboard = async () => {
   const userCollection = getUserCollection();
 
