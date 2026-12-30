@@ -4,11 +4,7 @@ import authMiddleware from "../../middlewares/auth.middleware.js";
 import authorizeRoles from "../../middlewares/role.middleware.js";
 import upload from "../../middlewares/upload.middleware.js";
 import { USER_ROLES } from "../../constants/index.js";
-import {
-  createOperatorController,
-  getAdminUsersController,
-} from "./user.controller.js";
-import { createOperatorSchema } from "./user.validation.js";
+import { getAdminUsersController } from "./user.controller.js";
 import { updateProfileSchema } from "./profile.validation.js";
 import {
   getProfileController,
@@ -40,12 +36,5 @@ router.patch(
   updateProfileController
 );
 
-router.post(
-  "/operators",
-  authMiddleware,
-  authorizeRoles(USER_ROLES.ADMIN),
-  validate(createOperatorSchema),
-  createOperatorController
-);
 
 export default router;
