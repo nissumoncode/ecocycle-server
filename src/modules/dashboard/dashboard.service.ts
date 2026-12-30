@@ -221,8 +221,9 @@ export const getOperatorDashboard = async (operatorId: string) => {
           collectedWeight: { $sum: { $ifNull: ["$actualWeight", 0] } },
         },
       },
-      { $sort: { "_id.year": 1, "_id.month": 1 } },
+      { $sort: { "_id.year": -1, "_id.month": -1 } },
       { $limit: 12 },
+      { $sort: { "_id.year": 1, "_id.month": 1 } },
     ]),
 
     CollectionRequest.aggregate([

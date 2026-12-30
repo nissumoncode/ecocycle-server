@@ -94,6 +94,7 @@ export const uploadImageBuffer = async (
   }
 };
 
+
 export const deleteCloudinaryImage = async (
   publicId?: string | null
 ): Promise<void> => {

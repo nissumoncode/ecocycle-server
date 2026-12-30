@@ -567,7 +567,7 @@ export const reassignOperatorToRequest = async (
   request.assignedOperatorName = operator.name;
 
   request.timeline.push({
-    status: REQUEST_STATUS.APPROVED,
+    status: request.status,
     note: `Operator reassigned from ${previousOperatorName} to ${operator.name} by Admin.`,
     createdAt: new Date(),
   });

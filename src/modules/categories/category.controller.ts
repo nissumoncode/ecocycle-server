@@ -34,8 +34,7 @@ export const getCategoryByIdController = asyncHandler(
       throw new ApiError(400, "Invalid category ID.");
     }
 
-    const includeInactive = req.user?.role === "admin";
-    const category = await getCategoryById(categoryId, includeInactive);
+    const category = await getCategoryById(categoryId);
 
     res.status(200).json({
       success: true,

@@ -1,5 +1,5 @@
-﻿import { ApiError } from "../../utils/ApiError.js";
-import { findUserById, updateUserById } from "../../utils/userLookup.js";
+import { ApiError } from "../../utils/ApiError.js";
+import { findUserImagePublicIdById, findUserById, updateUserById } from "../../utils/userLookup.js";
 
 export const getUserProfile = async (userId: string) => {
   const user = await findUserById(userId);
@@ -19,15 +19,35 @@ export const getUserProfile = async (userId: string) => {
   };
 };
 
+export const getUserProfileImagePublicId = async (
+  userId: string
+): Promise<string | null> => {
+  const user = await findUserImagePublicIdById(userId);
+
+  if (!user) {
+    throw new ApiError(404, "User profile not found.");
+  }
+
+  return user.imagePublicId;
+};
+
 export const updateUserProfile = async (
   userId: string,
-  input: { name?: string; phoneNumber?: string; image?: string }
+  input: {
+    name?: string;
+    phoneNumber?: string;
+    image?: string;
+    imagePublicId?: string | null;
+  }
 ) => {
-  const update: Record<string, string> = {};
+  const update: Record<string, unknown> = {};
 
   if (input.name !== undefined) update.name = input.name;
   if (input.phoneNumber !== undefined) update.phoneNumber = input.phoneNumber;
   if (input.image !== undefined) update.image = input.image;
+  if (input.imagePublicId !== undefined) {
+    update.imagePublicId = input.imagePublicId;
+  }
 
   if (Object.keys(update).length === 0) {
     throw new ApiError(400, "At least one profile field is required.");

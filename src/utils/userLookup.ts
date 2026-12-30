@@ -9,6 +9,7 @@ export interface NormalizedUser {
   phoneNumber: string;
   role: string;
   image: string | null;
+
   banned: boolean;
   banReason?: string | null;
   createdAt?: Date;
@@ -36,6 +37,7 @@ export const normalizeUserDoc = (doc: Document): NormalizedUser => ({
   phoneNumber: typeof doc.phoneNumber === "string" ? doc.phoneNumber : "",
   role: typeof doc.role === "string" ? doc.role : USER_ROLES.CUSTOMER,
   image: typeof doc.image === "string" ? doc.image : null,
+
   banned: doc.banned === true,
   banReason: typeof doc.banReason === "string" ? doc.banReason : null,
   ...(doc.createdAt instanceof Date ? { createdAt: doc.createdAt } : {}),
@@ -49,6 +51,24 @@ export const findUserById = async (
 
   const doc = await getUserCollection().findOne(buildUserIdFilter(userId));
   return doc ? normalizeUserDoc(doc) : null;
+};
+
+export const findUserImagePublicIdById = async (
+  userId: string
+): Promise<{ imagePublicId: string | null } | null> => {
+  if (!userId.trim()) return null;
+
+  const doc = await getUserCollection().findOne(
+    buildUserIdFilter(userId),
+    { projection: { imagePublicId: 1 } }
+  );
+
+  if (!doc) return null;
+
+  return {
+    imagePublicId:
+      typeof doc.imagePublicId === "string" ? doc.imagePublicId : null,
+  };
 };
 
 export const findActiveOperatorById = async (
