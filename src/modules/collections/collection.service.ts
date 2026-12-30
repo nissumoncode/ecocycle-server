@@ -533,10 +533,13 @@ export const reassignOperatorToRequest = async (
     throw new ApiError(404, "Collection request not found.");
   }
 
-  if (request.status !== REQUEST_STATUS.APPROVED) {
+  if (
+    request.status !== REQUEST_STATUS.APPROVED &&
+    request.status !== REQUEST_STATUS.SCHEDULED
+  ) {
     throw new ApiError(
       400,
-      "Only approved collection requests can be reassigned."
+      "Only approved or scheduled collection requests can be reassigned."
     );
   }
 
@@ -631,11 +634,12 @@ export const rejectCollectionRequest = async (
 
   if (
     request.status !== REQUEST_STATUS.REQUESTED &&
-    request.status !== REQUEST_STATUS.APPROVED
+    request.status !== REQUEST_STATUS.APPROVED &&
+    request.status !== REQUEST_STATUS.SCHEDULED
   ) {
     throw new ApiError(
       400,
-      "Only requested or approved collection requests can be rejected."
+      "Only requested, approved, or scheduled collection requests can be rejected."
     );
   }
 
