@@ -6,7 +6,11 @@ import CollectionRequest from "../requests/request.model.js";
 import { PAYMENT_STATUS, REQUEST_STATUS } from "../../constants/index.js";
 import { env } from "../../config/env.js";
 import { stripe } from "../../config/stripe.js";
-import { createNotification } from "../notifications/notification.service.js";
+import {
+  createNotification,
+  notifyAdmins,
+  notifySafe,
+} from "../notifications/notification.service.js";
 import { NOTIFICATION_TYPES } from "../notifications/notification.model.js";
 
 export const stripeWebhookController = async (
@@ -79,6 +83,8 @@ export const stripeWebhookController = async (
           : session.payment_intent?.id;
 
       let notificationRequestNumber = "";
+      let notificationOperatorId = "";
+      let notificationOperatorName = "";
       let staleSessionEvent = false;
 
       const dbSession = await mongoose.startSession();
@@ -177,6 +183,11 @@ export const stripeWebhookController = async (
           }
 
           notificationRequestNumber = collectionRequest.requestNumber;
+          notificationOperatorId = collectionRequest.assignedOperatorId
+            ? String(collectionRequest.assignedOperatorId)
+            : "";
+          notificationOperatorName =
+            collectionRequest.assignedOperatorName ?? "Assigned operator";
         });
       } finally {
         await dbSession.endSession();
@@ -189,6 +200,8 @@ export const stripeWebhookController = async (
       }
 
       if (notificationRequestNumber) {
+        const paymentNotificationKey = `stripe:${session.id}:payment_success`;
+
         await createNotification({
           recipientId: customerId,
           recipientRole: "customer",
@@ -196,8 +209,28 @@ export const stripeWebhookController = async (
           message: `Your payment for request ${notificationRequestNumber} has been verified successfully.`,
           type: NOTIFICATION_TYPES.PAYMENT_SUCCESS,
           link: `/dashboard/requests/${requestId}`,
-          deduplicationKey: `stripe:${session.id}:payment_success`,
+          deduplicationKey: paymentNotificationKey,
         });
+
+        await notifyAdmins({
+          title: "Customer payment successful",
+          message: `Payment for collection request ${notificationRequestNumber} has been verified successfully.`,
+          type: NOTIFICATION_TYPES.PAYMENT_SUCCESS,
+          link: `/admin/requests/${requestId}`,
+          deduplicationKey: `${paymentNotificationKey}:admin`,
+        });
+
+        if (notificationOperatorId) {
+          await notifySafe({
+            recipientId: notificationOperatorId,
+            recipientRole: "operator",
+            title: "Payment received for assigned request",
+            message: `Payment for request ${notificationRequestNumber} has been verified successfully. This request is assigned to ${notificationOperatorName}.`,
+            type: NOTIFICATION_TYPES.PAYMENT_SUCCESS,
+            link: `/operator/requests/${requestId}`,
+            deduplicationKey: `${paymentNotificationKey}:operator`,
+          });
+        }
       }
 
       console.log("Stripe payment verified:", session.id);
